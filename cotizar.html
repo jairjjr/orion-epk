@@ -29,7 +29,7 @@
     <header class="quote-header">
         <div class="quote-header__inner">
             <a href="index.html" class="quote-header__logo" aria-label="Ir a la página principal de Orion Live Band">
-                <img src="media/brand/Logo-Orion-master.png" alt="Orion Live Band logo">
+                <img src="media/brand/Logo-Orion-master.png" alt="Orion Live Band logo" width="140" height="34">
             </a>
             <a href="index.html" class="quote-header__back" id="back-to-epk">
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -95,7 +95,7 @@
                     </div>
                     <div class="live-ticket__item">
                         <span class="live-ticket__label">Horario & Duración</span>
-                        <span class="live-ticket__val" id="ticket-time">20:00 · 3 Horas</span>
+                        <span class="live-ticket__val" id="ticket-time">8:00 PM · 3 Horas</span>
                     </div>
                     <div class="live-ticket__item">
                         <span class="live-ticket__label">Aforo Estimado</span>
@@ -110,6 +110,15 @@
 
             <!-- Formulario de Cotización -->
             <form id="quote-form" class="quote-form" novalidate>
+                <input
+                    type="text"
+                    id="hp-website"
+                    name="website"
+                    autocomplete="off"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    style="position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0;"
+                >
 
                 <!-- ============================
                      BLOQUE 1: FECHA Y CELEBRACIÓN
@@ -157,8 +166,8 @@
                             </div>
                             <!-- Presets Rápidos de Horario -->
                             <div class="time-presets" role="group" aria-label="Horarios sugeridos">
-                                <button type="button" class="time-pill-btn" data-time="15:00">☀️ Tarde (3:00 PM)</button>
-                                <button type="button" class="time-pill-btn is-active" data-time="20:00">🌙 Noche (8:00 PM)</button>
+                                <button type="button" class="time-pill-btn" data-time="15:00" aria-pressed="false">☀️ Tarde (3:00 PM)</button>
+                                <button type="button" class="time-pill-btn is-active" data-time="20:00" aria-pressed="true">🌙 Noche (8:00 PM)</button>
                             </div>
                         </div>
 
@@ -168,11 +177,11 @@
                                 Duración Estimada de Música en Vivo <span class="required-star">*</span>
                             </label>
                             <input type="hidden" id="duration-input" name="duracion_servicio" value="3 Horas (2 Sets)">
-                            <div class="chips-grid chips-grid--duration" role="radiogroup" aria-label="Duración del show">
-                                <button type="button" class="chip-btn duration-chip" data-duration="2 Horas (1 Set extendido)">2 Horas (1 Set)</button>
-                                <button type="button" class="chip-btn duration-chip is-active" data-duration="3 Horas (2 Sets)">3 Horas (2 Sets)</button>
-                                <button type="button" class="chip-btn duration-chip" data-duration="4 Horas o más (Evento completo)">4+ Horas (Completo)</button>
-                                <button type="button" class="chip-btn duration-chip" data-duration="Por definir / Asesoría requerida">Por definir</button>
+                            <div class="chips-grid chips-grid--duration" role="group" aria-label="Duración del show">
+                                <button type="button" class="chip-btn duration-chip" data-duration="2 Horas (1 Set extendido)" aria-pressed="false">2 Horas (1 Set)</button>
+                                <button type="button" class="chip-btn duration-chip is-active" data-duration="3 Horas (2 Sets)" aria-pressed="true">3 Horas (2 Sets)</button>
+                                <button type="button" class="chip-btn duration-chip" data-duration="4 Horas o más (Evento completo)" aria-pressed="false">4+ Horas (Completo)</button>
+                                <button type="button" class="chip-btn duration-chip" data-duration="Por definir / Asesoría requerida" aria-pressed="false">Por definir</button>
                             </div>
                             <span class="form-hint">Orión se adapta al programa de tu evento.</span>
                         </div>
@@ -273,17 +282,17 @@
 
                         <!-- Botones de Selección por Rangos -->
                         <div class="chips-grid" role="group" aria-label="Selección de rango de invitados">
-                            <button type="button" class="chip-btn" data-guests="Hasta 25 personas">Hasta 25</button>
-                            <button type="button" class="chip-btn" data-guests="25 a 50 personas">25 – 50</button>
-                            <button type="button" class="chip-btn" data-guests="50 a 75 personas">50 – 75</button>
-                            <button type="button" class="chip-btn" data-guests="75 a 100 personas">75 – 100</button>
-                            <button type="button" class="chip-btn is-active" data-guests="100 a 125 personas">100 – 125</button>
-                            <button type="button" class="chip-btn" data-guests="125 a 150 personas">125 – 150</button>
-                            <button type="button" class="chip-btn" data-guests="150 a 175 personas">150 – 175</button>
-                            <button type="button" class="chip-btn" data-guests="175 a 200 personas">175 – 200</button>
-                            <button type="button" class="chip-btn" data-guests="200 a 250 personas">200 – 250</button>
-                            <button type="button" class="chip-btn" data-guests="250 a 300 personas">250 – 300</button>
-                            <button type="button" class="chip-btn" data-guests="Más de 300 personas">300+</button>
+                            <button type="button" class="chip-btn" data-guests="Hasta 25 personas" aria-pressed="false">Hasta 25</button>
+                            <button type="button" class="chip-btn" data-guests="25 a 50 personas" aria-pressed="false">25 – 50</button>
+                            <button type="button" class="chip-btn" data-guests="50 a 75 personas" aria-pressed="false">50 – 75</button>
+                            <button type="button" class="chip-btn" data-guests="75 a 100 personas" aria-pressed="false">75 – 100</button>
+                            <button type="button" class="chip-btn is-active" data-guests="100 a 125 personas" aria-pressed="true">100 – 125</button>
+                            <button type="button" class="chip-btn" data-guests="125 a 150 personas" aria-pressed="false">125 – 150</button>
+                            <button type="button" class="chip-btn" data-guests="150 a 175 personas" aria-pressed="false">150 – 175</button>
+                            <button type="button" class="chip-btn" data-guests="175 a 200 personas" aria-pressed="false">175 – 200</button>
+                            <button type="button" class="chip-btn" data-guests="200 a 250 personas" aria-pressed="false">200 – 250</button>
+                            <button type="button" class="chip-btn" data-guests="250 a 300 personas" aria-pressed="false">250 – 300</button>
+                            <button type="button" class="chip-btn" data-guests="Más de 300 personas" aria-pressed="false">300+</button>
                         </div>
                     </div>
 
@@ -370,6 +379,7 @@
                             id="special-song"
                             name="cancion_especial"
                             class="form-input"
+                            maxlength="160"
                             placeholder="Ej. Can't Take My Eyes Off You, canción de vals, tema preferido..."
                         >
                         <span class="form-hint">Opcional. Si tienes una canción insignia, la preparamos para el momento cumbre.</span>
@@ -399,6 +409,7 @@
                                 id="client-name"
                                 name="nombre"
                                 class="form-input"
+                                maxlength="120"
                                 placeholder="Tu nombre"
                                 required
                             >
@@ -414,6 +425,7 @@
                                 id="client-phone"
                                 name="telefono"
                                 class="form-input"
+                                maxlength="30"
                                 placeholder="Ej. 477 123 4567"
                                 required
                             >
@@ -429,6 +441,7 @@
                                 id="client-email"
                                 name="email"
                                 class="form-input"
+                                maxlength="160"
                                 placeholder="tucorreo@ejemplo.com"
                                 required
                             >
@@ -444,7 +457,8 @@
                                 id="event-city"
                                 name="ciudad_recinto"
                                 class="form-input"
-                                placeholder="Ej. León, Guanajuato / Salón Vista Magna"
+                                maxlength="180"
+                                placeholder="Ej. León, Guanajuato - Salón Vista Magna"
                             >
                         </div>
 
@@ -458,6 +472,7 @@
                                 name="notas"
                                 class="form-textarea"
                                 rows="3"
+                                maxlength="1200"
                                 placeholder="Horario aproximado, temática del evento o cualquier duda adicional..."
                             ></textarea>
                         </div>

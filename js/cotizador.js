@@ -1,16 +1,36 @@
 /**
  * ORION EPK — Lógica del Briefing y Cotizador de Eventos
- * Experiencia interactiva de selección táctil, control de horario, duración,
- * cálculo de aforo por brincos de 25, envío asíncrono y respaldo directo para WhatsApp.
+ * Selección táctil, control de horario, duración, rangos de aforo,
+ * validaciones estrictas, envío CORS con respaldo de WhatsApp y DOM seguro.
  */
 
 document.addEventListener('DOMContentLoaded', () => {
-    // 0. Configuración del Endpoint de Envío
-    // Google Apps Script Web App desplegado en la cuenta de Jair
-    const GOOGLE_SCRIPT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxKK_gSQSSfDNgdn8eFSTCRI626J6CLJcTmGAgaExZABP5Nr61xIYFGtBdMNr_fn2Us/exec'; 
+    // 0. Configuración del Endpoint de Envío (Google Apps Script Web App)
+    const GOOGLE_SCRIPT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxKK_gSQSSfDNgdn8eFSTCRI626J6CLJcTmGAgaExZABP5Nr61xIYFGtBdMNr_fn2Us/exec';
+    const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const ALLOWED_DURATIONS = new Set([
+        '2 Horas (1 Set extendido)',
+        '3 Horas (2 Sets)',
+        '4 Horas o más (Evento completo)',
+        'Por definir / Asesoría requerida'
+    ]);
+    const ALLOWED_GUESTS = new Set([
+        'Hasta 25 personas',
+        '25 a 50 personas',
+        '50 a 75 personas',
+        '75 a 100 personas',
+        '100 a 125 personas',
+        '125 a 150 personas',
+        '150 a 175 personas',
+        '175 a 200 personas',
+        '200 a 250 personas',
+        '250 a 300 personas',
+        'Más de 300 personas'
+    ]);
 
     // 1. Elementos del DOM
     const quoteForm = document.getElementById('quote-form');
+    const hpWebsiteInput = document.getElementById('hp-website');
     const eventDateInput = document.getElementById('event-date');
     const eventTimeInput = document.getElementById('event-time');
     const timePillBtns = document.querySelectorAll('.time-pill-btn');
@@ -20,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const guestsBadge = document.getElementById('guests-badge-display');
     const chipBtns = document.querySelectorAll('.chip-btn:not(.duration-chip)');
     const submitBtn = document.getElementById('submit-quote-btn');
+    const submitContainer = document.querySelector('.form-submit-container');
     const btnText = submitBtn.querySelector('.btn-text');
     const btnLoader = submitBtn.querySelector('.btn-loader');
     const formErrorMsg = document.getElementById('form-error-msg');
@@ -28,7 +49,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const summaryDetails = document.getElementById('summary-details');
     const whatsappSummaryBtn = document.getElementById('whatsapp-summary-btn');
 
-    // Elementos del Live Show Ticket (Ficha Técnica sin Precios)
+    // Elementos del Live Show Ticket
     const ticketEvent = document.getElementById('ticket-event');
     const ticketDate = document.getElementById('ticket-date');
     const ticketTime = document.getElementById('ticket-time');
@@ -40,11 +61,76 @@ document.addEventListener('DOMContentLoaded', () => {
     const clientPhoneInput = document.getElementById('client-phone');
     const clientEmailInput = document.getElementById('client-email');
 
-    // Función de micro-interacción táctil en valores del ticket
+    // Utilidades de Fecha y Hora Local
+    function getLocalTodayISO() {
+        const today = new Date();
+        const year = today.getFullYear();
+        const month = String(today.getMonth() + 1).padStart(2, '0');
+        const day = String(today.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    function parseStrictISODate(isoStr) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(isoStr || '')) return null;
+        const [y, m, d] = isoStr.split('-').map(n => parseInt(n, 10));
+        const dateObj = new Date(y, m - 1, d);
+        if (
+            dateObj.getFullYear() !== y ||
+            dateObj.getMonth() !== m - 1 ||
+            dateObj.getDate() !== d
+        ) {
+            return null;
+        }
+        return dateObj;
+    }
+
+    function formatDisplayDate(isoStr) {
+        if (!isoStr) return 'Por elegir';
+        const parts = isoStr.split('-');
+        if (parts.length !== 3) return isoStr;
+        const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        const mes = meses[parseInt(parts[1], 10) - 1] || parts[1];
+        return `${parts[2]} ${mes} ${parts[0]}`;
+    }
+
+    function formatTime12h(timeStr) {
+        if (!timeStr || !timeStr.includes(':')) return timeStr || '8:00 PM';
+        const [h, m] = timeStr.split(':');
+        const hour = parseInt(h, 10);
+        if (!Number.isFinite(hour)) return timeStr;
+        const ampm = hour >= 12 ? 'PM' : 'AM';
+        const hour12 = hour % 12 || 12;
+        return `${hour12}:${m} ${ampm}`;
+    }
+
     function flashValue(el) {
         if (!el) return;
         el.classList.add('is-updated');
         setTimeout(() => el.classList.remove('is-updated'), 350);
+    }
+
+    function showValidationError(message, anchorEl, focusEl) {
+        if (anchorEl) {
+            const section = anchorEl.closest('.form-section');
+            if (section) {
+                section.appendChild(formErrorMsg);
+            }
+        }
+        formErrorMsg.textContent = message;
+        formErrorMsg.style.display = 'block';
+        const target = focusEl || anchorEl || formErrorMsg;
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (focusEl && typeof focusEl.focus === 'function') {
+            focusEl.focus({ preventScroll: true });
+        }
+    }
+
+    function hideValidationError() {
+        if (submitContainer && formErrorMsg.parentElement !== quoteForm) {
+            quoteForm.insertBefore(formErrorMsg, submitContainer);
+        }
+        formErrorMsg.style.display = 'none';
+        formErrorMsg.textContent = '';
     }
 
     // Función Reactiva: Actualizar Ticket y Stepper en Tiempo Real
@@ -53,7 +139,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const checkedTipo = document.querySelector('input[name="tipo_evento"]:checked');
         if (ticketEvent) {
             if (checkedTipo) {
-                ticketEvent.textContent = checkedTipo.value.split('/')[0].trim();
+                const cardTitle = checkedTipo.closest('.option-card')?.querySelector('.option-card__title')?.textContent?.trim();
+                ticketEvent.textContent = cardTitle || checkedTipo.value;
                 flashValue(ticketEvent);
             } else {
                 ticketEvent.textContent = 'Por definir';
@@ -63,23 +150,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // 2. Fecha Tentativa
         if (ticketDate) {
             if (eventDateInput && eventDateInput.value) {
-                const parts = eventDateInput.value.split('-');
-                if (parts.length === 3) {
-                    const meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-                    const mes = meses[parseInt(parts[1], 10) - 1] || parts[1];
-                    ticketDate.textContent = `${parts[2]} ${mes} ${parts[0]}`;
-                } else {
-                    ticketDate.textContent = eventDateInput.value;
-                }
+                ticketDate.textContent = formatDisplayDate(eventDateInput.value);
                 flashValue(ticketDate);
             } else {
                 ticketDate.textContent = 'Por elegir';
             }
         }
 
-        // 3. Horario & Duración
+        // 3. Horario & Duración (formato 12h unificado)
         if (ticketTime) {
-            const timeVal = eventTimeInput ? eventTimeInput.value : '20:00';
+            const timeVal = formatTime12h(eventTimeInput ? eventTimeInput.value : '20:00');
             const durVal = durationInput ? durationInput.value.split('(')[0].trim() : '3 Horas';
             ticketTime.textContent = `${timeVal} · ${durVal}`;
             flashValue(ticketTime);
@@ -115,44 +195,41 @@ document.addEventListener('DOMContentLoaded', () => {
         const step3 = document.getElementById('step-nav-3');
         const step4 = document.getElementById('step-nav-4');
 
-        if (step1) {
-            if (eventDateInput && eventDateInput.value && checkedTipo) {
-                step1.classList.add('is-completed');
-            } else {
-                step1.classList.remove('is-completed');
-            }
-        }
+        const s1Done = Boolean(eventDateInput && eventDateInput.value && checkedTipo);
+        const checkedEspacio = document.querySelector('input[name="tipo_espacio"]:checked');
+        const s2Done = Boolean(guestsInput && guestsInput.value && checkedEspacio && checkedAudio);
+        const s3Done = Boolean(specialSongInput && specialSongInput.value.trim().length > 0);
+        const s4Done = Boolean(
+            clientNameInput && clientNameInput.value.trim() &&
+            clientPhoneInput && clientPhoneInput.value.trim() &&
+            clientEmailInput && clientEmailInput.value.trim()
+        );
 
-        if (step2) {
-            const checkedEspacio = document.querySelector('input[name="tipo_espacio"]:checked');
-            if (guestsInput && guestsInput.value && checkedEspacio && checkedAudio) {
-                step2.classList.add('is-completed');
-            } else {
-                step2.classList.remove('is-completed');
-            }
-        }
+        const stepStates = [
+            { el: step1, done: s1Done },
+            { el: step2, done: s2Done },
+            { el: step3, done: s3Done },
+            { el: step4, done: s4Done }
+        ];
 
-        if (step3) {
-            if (specialSongInput && specialSongInput.value.trim().length > 0) {
-                step3.classList.add('is-completed');
-            }
-        }
-
-        if (step4) {
-            if (clientNameInput && clientNameInput.value.trim() &&
-                clientPhoneInput && clientPhoneInput.value.trim() &&
-                clientEmailInput && clientEmailInput.value.trim()) {
-                step4.classList.add('is-completed');
+        let activeAssigned = false;
+        stepStates.forEach(({ el, done }) => {
+            if (!el) return;
+            el.classList.toggle('is-completed', done);
+            if (!done && !activeAssigned) {
+                el.classList.add('is-active');
+                activeAssigned = true;
             } else {
-                step4.classList.remove('is-completed');
+                el.classList.remove('is-active');
             }
+        });
+        if (!activeAssigned && step4) {
+            step4.classList.add('is-active');
         }
 
         // 7. Estado del Badge en Ticket
         if (ticketStatusBadge) {
-            const isReady = (step1 && step1.classList.contains('is-completed')) &&
-                            (step2 && step2.classList.contains('is-completed')) &&
-                            (step4 && step4.classList.contains('is-completed'));
+            const isReady = s1Done && s2Done && s4Done;
             if (isReady) {
                 ticketStatusBadge.textContent = 'Listo para Enviar';
                 ticketStatusBadge.style.background = 'rgba(121, 192, 255, 0.35)';
@@ -163,31 +240,35 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 2. Restricción de Fecha mínima (Hoy) y Listener
+    // 2. Restricción de Fecha mínima (Hoy local)
     if (eventDateInput) {
-        const today = new Date();
-        const year = today.getFullYear();
-        const month = String(today.getMonth() + 1).padStart(2, '0');
-        const day = String(today.getDate()).padStart(2, '0');
-        eventDateInput.min = `${year}-${month}-${day}`;
+        eventDateInput.min = getLocalTodayISO();
         eventDateInput.addEventListener('change', updateTicketAndStepper);
     }
 
     // 3. Manejo de Presets de Horario
+    function syncTimePresets(currentVal) {
+        timePillBtns.forEach(b => {
+            const matches = b.getAttribute('data-time') === currentVal;
+            b.classList.toggle('is-active', matches);
+            b.setAttribute('aria-pressed', matches ? 'true' : 'false');
+        });
+    }
+
     timePillBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            timePillBtns.forEach(b => b.classList.remove('is-active'));
-            btn.classList.add('is-active');
+            const timeVal = btn.getAttribute('data-time');
             if (eventTimeInput) {
-                eventTimeInput.value = btn.getAttribute('data-time');
+                eventTimeInput.value = timeVal;
             }
+            syncTimePresets(timeVal);
             updateTicketAndStepper();
         });
     });
 
     if (eventTimeInput) {
         eventTimeInput.addEventListener('input', () => {
-            timePillBtns.forEach(b => b.classList.remove('is-active'));
+            syncTimePresets(eventTimeInput.value);
             updateTicketAndStepper();
         });
     }
@@ -195,8 +276,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // 4. Manejo de Chips de Duración
     durationChips.forEach(chip => {
         chip.addEventListener('click', () => {
-            durationChips.forEach(c => c.classList.remove('is-active'));
+            durationChips.forEach(c => {
+                c.classList.remove('is-active');
+                c.setAttribute('aria-pressed', 'false');
+            });
             chip.classList.add('is-active');
+            chip.setAttribute('aria-pressed', 'true');
             if (durationInput) {
                 durationInput.value = chip.getAttribute('data-duration');
             }
@@ -207,8 +292,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // 5. Control de Aforo por Selección de Rangos
     chipBtns.forEach(chip => {
         chip.addEventListener('click', () => {
-            chipBtns.forEach(c => c.classList.remove('is-active'));
+            chipBtns.forEach(c => {
+                c.classList.remove('is-active');
+                c.setAttribute('aria-pressed', 'false');
+            });
             chip.classList.add('is-active');
+            chip.setAttribute('aria-pressed', 'true');
 
             const guestStr = chip.getAttribute('data-guests');
             if (guestsInput) {
@@ -221,7 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 6. Feedback visual y accesibilidad en Option Cards
+    // 6. Feedback visual en Option Cards
     const optionCards = document.querySelectorAll('.option-card');
     optionCards.forEach(card => {
         const input = card.querySelector('input[type="radio"]');
@@ -240,30 +329,27 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Listeners de texto para completar Stepper
     if (specialSongInput) specialSongInput.addEventListener('input', updateTicketAndStepper);
     if (clientNameInput) clientNameInput.addEventListener('input', updateTicketAndStepper);
     if (clientPhoneInput) clientPhoneInput.addEventListener('input', updateTicketAndStepper);
     if (clientEmailInput) clientEmailInput.addEventListener('input', updateTicketAndStepper);
 
-    // Ejecución inicial para sincronizar valores por defecto
     updateTicketAndStepper();
 
     // 7. Envío Asíncrono del Formulario
     quoteForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        hideValidationError();
 
-        formErrorMsg.style.display = 'none';
-        formErrorMsg.textContent = '';
-
-        // Recoger datos
         const eventDate = eventDateInput ? eventDateInput.value : '';
         const eventTime = eventTimeInput ? eventTimeInput.value : '20:00';
-        const eventDuration = durationInput ? durationInput.value : '3 Horas (2 Sets)';
+        const rawDuration = durationInput ? durationInput.value : '3 Horas (2 Sets)';
+        const eventDuration = ALLOWED_DURATIONS.has(rawDuration) ? rawDuration : '3 Horas (2 Sets)';
         const tipoEventoInput = document.querySelector('input[name="tipo_evento"]:checked');
         const tipoEspacioInput = document.querySelector('input[name="tipo_espacio"]:checked');
         const sistemaAudioInput = document.querySelector('input[name="sistema_audio"]:checked');
-        const guests = guestsInput ? guestsInput.value : '100 a 125 personas';
+        const rawGuests = guestsInput ? guestsInput.value : '100 a 125 personas';
+        const guests = ALLOWED_GUESTS.has(rawGuests) ? rawGuests : '100 a 125 personas';
         const specialSong = specialSongInput ? specialSongInput.value.trim() : '';
         const clientName = clientNameInput ? clientNameInput.value.trim() : '';
         const clientPhone = clientPhoneInput ? clientPhoneInput.value.trim() : '';
@@ -271,72 +357,78 @@ document.addEventListener('DOMContentLoaded', () => {
         const eventCity = document.getElementById('event-city') ? document.getElementById('event-city').value.trim() : '';
         const clientNotes = document.getElementById('client-notes') ? document.getElementById('client-notes').value.trim() : '';
 
-        // Validaciones requeridas con scroll suave al primer campo faltante
-        if (!eventDate) {
-            formErrorMsg.textContent = 'Por favor selecciona la fecha tentativa de tu evento.';
-            formErrorMsg.style.display = 'block';
-            eventDateInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            eventDateInput.focus();
+        // Validaciones estrictas
+        const validEventDate = parseStrictISODate(eventDate);
+        if (!validEventDate || eventDate < getLocalTodayISO()) {
+            showValidationError(
+                'Por favor selecciona una fecha válida a partir de hoy para tu evento.',
+                eventDateInput,
+                eventDateInput
+            );
             return;
         }
 
         if (!tipoEventoInput) {
-            formErrorMsg.textContent = 'Por favor selecciona el tipo de celebración.';
-            formErrorMsg.style.display = 'block';
-            document.querySelector('.option-cards-grid').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstRadio = document.querySelector('input[name="tipo_evento"]');
+            showValidationError('Por favor selecciona el tipo de celebración.', firstRadio, firstRadio);
             return;
         }
 
         if (!tipoEspacioInput) {
-            formErrorMsg.textContent = 'Por favor selecciona si tu espacio es abierto o cerrado.';
-            formErrorMsg.style.display = 'block';
-            document.querySelector('.option-cards-grid--two').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstRadio = document.querySelector('input[name="tipo_espacio"]');
+            showValidationError('Por favor selecciona si tu espacio es abierto o cerrado.', firstRadio, firstRadio);
             return;
         }
 
         if (!sistemaAudioInput) {
-            formErrorMsg.textContent = 'Por favor indícanos el requerimiento de sonido (PA).';
-            formErrorMsg.style.display = 'block';
-            document.querySelector('.option-cards-grid--three').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const firstRadio = document.querySelector('input[name="sistema_audio"]');
+            showValidationError('Por favor indícanos el requerimiento de sonido (PA).', firstRadio, firstRadio);
             return;
         }
 
-        if (!clientName) {
-            formErrorMsg.textContent = 'Por favor ingresa tu nombre o el de tu empresa.';
-            formErrorMsg.style.display = 'block';
-            clientNameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            clientNameInput.focus();
+        if (!clientName || clientName.length < 2) {
+            showValidationError('Por favor ingresa tu nombre completo o el de tu empresa.', clientNameInput, clientNameInput);
             return;
         }
 
-        if (!clientPhone) {
-            formErrorMsg.textContent = 'Por favor ingresa tu WhatsApp o teléfono para contactarte.';
-            formErrorMsg.style.display = 'block';
-            clientPhoneInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            clientPhoneInput.focus();
+        const phoneDigits = clientPhone.replace(/\D/g, '');
+        if (phoneDigits.length < 10) {
+            showValidationError('Por favor ingresa un teléfono o WhatsApp válido (mínimo 10 dígitos).', clientPhoneInput, clientPhoneInput);
             return;
         }
 
-        if (!clientEmail) {
-            formErrorMsg.textContent = 'Por favor ingresa tu correo electrónico para enviarte la propuesta.';
-            formErrorMsg.style.display = 'block';
-            clientEmailInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            clientEmailInput.focus();
+        if (!EMAIL_REGEX.test(clientEmail)) {
+            showValidationError('Por favor ingresa un correo electrónico válido (ej. nombre@dominio.com).', clientEmailInput, clientEmailInput);
             return;
         }
 
         const tipoEvento = tipoEventoInput.value;
         const tipoEspacio = tipoEspacioInput.value;
         const sistemaAudio = sistemaAudioInput.value;
+        const formattedTime = formatTime12h(eventTime);
+        const formattedDate = formatDisplayDate(eventDate);
 
-        // Formatear horario visualmente (ej. 20:00 -> 8:00 PM)
-        let formattedTime = eventTime;
-        if (eventTime && eventTime.includes(':')) {
-            const [h, m] = eventTime.split(':');
-            const hour = parseInt(h, 10);
-            const ampm = hour >= 12 ? 'PM' : 'AM';
-            const hour12 = hour % 12 || 12;
-            formattedTime = `${hour12}:${m} ${ampm}`;
+        const eventDataSummary = {
+            clientName,
+            eventDate,
+            formattedDate,
+            eventTime: formattedTime,
+            eventDuration,
+            tipoEvento,
+            guests,
+            tipoEspacio,
+            sistemaAudio,
+            specialSong,
+            clientPhone,
+            clientEmail,
+            eventCity,
+            clientNotes
+        };
+
+        // Honeypot anti-bot silencioso
+        if (hpWebsiteInput && hpWebsiteInput.value.trim() !== '') {
+            mostrarPantallaExito(eventDataSummary);
+            return;
         }
 
         // Estado de carga UI
@@ -344,11 +436,8 @@ document.addEventListener('DOMContentLoaded', () => {
         btnText.style.display = 'none';
         btnLoader.style.display = 'inline-flex';
 
-        // Estructura del Payload
         const payload = {
-            _subject: `[Nueva Cotización Orión] ${tipoEvento} (${eventDate}) - ${clientName}`,
-            _template: 'table',
-            _captcha: 'false',
+            website: hpWebsiteInput ? hpWebsiteInput.value : '',
             "Nombre del Solicitante": clientName,
             "Teléfono / WhatsApp": clientPhone,
             "Correo Electrónico": clientEmail,
@@ -365,64 +454,57 @@ document.addEventListener('DOMContentLoaded', () => {
             "Enviado desde": "Briefing Web Oficial Orion Live Band"
         };
 
-        const eventDataSummary = {
-            clientName,
-            eventDate,
-            eventTime: formattedTime,
-            eventDuration,
-            tipoEvento,
-            guests,
-            tipoEspacio,
-            sistemaAudio,
-            specialSong,
-            clientPhone,
-            clientEmail,
-            eventCity,
-            clientNotes
-        };
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 12000);
 
         try {
-            if (GOOGLE_SCRIPT_WEBAPP_URL && GOOGLE_SCRIPT_WEBAPP_URL.trim() !== '') {
-                // Envío directo a Google Apps Script Web App (Gmail nativo sin intermediarios)
-                await fetch(GOOGLE_SCRIPT_WEBAPP_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(payload)
-                });
-                mostrarPantallaExito(eventDataSummary);
-            } else {
-                // Fallback a FormSubmit mientras se configura el webhook de Google
-                const response = await fetch('https://formsubmit.co/ajax/jairjjr@gmail.com', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify(payload)
-                });
+            const response = await fetch(GOOGLE_SCRIPT_WEBAPP_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload),
+                signal: controller.signal
+            });
 
-                if (response.ok) {
-                    mostrarPantallaExito(eventDataSummary);
-                } else {
-                    throw new Error('Respuesta no satisfactoria del servidor');
-                }
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
             }
+
+            const data = await response.json();
+            if (!data || data.result !== 'success') {
+                throw new Error(data?.message || 'Error en respuesta del servidor');
+            }
+
+            mostrarPantallaExito(eventDataSummary);
         } catch (error) {
             console.error('Error al enviar formulario:', error);
-            formErrorMsg.innerHTML = `
-                Hubo un inconveniente al conectar con el servidor de correo. 
-                <br>No te preocupes, puedes enviarle este mismo resumen a Jair directamente por WhatsApp:
-                <br><br>
-                <a href="${generarWhatsAppUrl(eventDataSummary)}" 
-                   target="_blank" class="btn btn--primary" style="margin-top: 0.5rem; display: inline-flex;">
-                   Enviar Brief por WhatsApp Ahora
-                </a>
-            `;
+
+            if (submitContainer && formErrorMsg.parentElement !== quoteForm) {
+                quoteForm.insertBefore(formErrorMsg, submitContainer);
+            }
+
+            formErrorMsg.textContent = '';
+            formErrorMsg.appendChild(document.createTextNode('Hubo un inconveniente al conectar con el servidor de correo.'));
+            formErrorMsg.appendChild(document.createElement('br'));
+            formErrorMsg.appendChild(document.createTextNode('No te preocupes, puedes enviarle este mismo resumen a Jair directamente por WhatsApp:'));
+            formErrorMsg.appendChild(document.createElement('br'));
+            formErrorMsg.appendChild(document.createElement('br'));
+
+            const waLink = document.createElement('a');
+            waLink.href = generarWhatsAppUrl(eventDataSummary);
+            waLink.target = '_blank';
+            waLink.rel = 'noopener noreferrer';
+            waLink.className = 'btn btn--primary';
+            waLink.style.marginTop = '0.5rem';
+            waLink.style.display = 'inline-flex';
+            waLink.textContent = 'Enviar Brief por WhatsApp Ahora';
+            formErrorMsg.appendChild(waLink);
+
             formErrorMsg.style.display = 'block';
             submitBtn.disabled = false;
             btnText.style.display = 'inline-flex';
             btnLoader.style.display = 'none';
+        } finally {
+            clearTimeout(timeoutId);
         }
     });
 
@@ -430,20 +512,37 @@ document.addEventListener('DOMContentLoaded', () => {
     function generarWhatsAppUrl(data) {
         const text = `¡Hola Jair! Acabo de completar el brief para cotizar con Orion Live Band:
 • Celebración: ${data.tipoEvento}
-• Fecha: ${data.eventDate}
+• Fecha: ${data.formattedDate}
 • Horario: ${data.eventTime}
 • Duración: ${data.eventDuration}
 • Invitados: ${data.guests}
 • Recinto: ${data.tipoEspacio}
 • Audio: ${data.sistemaAudio}
-${data.specialSong ? `• Canción especial: ${data.specialSong}\n` : ''}• Contacto: ${data.clientName} (${data.clientPhone})
+${data.eventCity ? `• Ciudad o Recinto: ${data.eventCity}\n` : ''}${data.specialSong ? `• Canción especial: ${data.specialSong}\n` : ''}• Contacto: ${data.clientName} (${data.clientPhone})
 
 Quedo a la espera de la cotización y disponibilidad. ¡Muchas gracias!`;
 
         return `https://wa.me/524771797700?text=${encodeURIComponent(text)}`;
     }
 
-    // 9. Mostrar Pantalla de Éxito
+    // 9. Mostrar Pantalla de Éxito (XSS-Safe DOM Rendering)
+    function createSummaryItem(labelText, valueText) {
+        const item = document.createElement('div');
+        item.className = 'summary-item';
+
+        const label = document.createElement('span');
+        label.className = 'summary-label';
+        label.textContent = labelText;
+
+        const val = document.createElement('span');
+        val.className = 'summary-value';
+        val.textContent = valueText;
+
+        item.appendChild(label);
+        item.appendChild(val);
+        return item;
+    }
+
     function mostrarPantallaExito(data) {
         quoteForm.style.display = 'none';
         const intro = document.querySelector('.quote-intro');
@@ -458,41 +557,24 @@ Quedo a la espera de la cotización y disponibilidad. ¡Muchas gracias!`;
             successClientName.textContent = data.clientName;
         }
 
-        summaryDetails.innerHTML = `
-            <div class="summary-item">
-                <span class="summary-label">Fecha:</span>
-                <span class="summary-value">${data.eventDate}</span>
-            </div>
-            <div class="summary-item">
-                <span class="summary-label">Horario:</span>
-                <span class="summary-value">${data.eventTime} (${data.eventDuration})</span>
-            </div>
-            <div class="summary-item">
-                <span class="summary-label">Evento:</span>
-                <span class="summary-value">${data.tipoEvento}</span>
-            </div>
-            <div class="summary-item">
-                <span class="summary-label">Aforo:</span>
-                <span class="summary-value">${data.guests}</span>
-            </div>
-            <div class="summary-item">
-                <span class="summary-label">Recinto:</span>
-                <span class="summary-value">${data.tipoEspacio}</span>
-            </div>
-            <div class="summary-item">
-                <span class="summary-label">Audio / PA:</span>
-                <span class="summary-value">${data.sistemaAudio}</span>
-            </div>
-            ${data.specialSong ? `
-            <div class="summary-item">
-                <span class="summary-label">Canción Especial:</span>
-                <span class="summary-value">${data.specialSong}</span>
-            </div>` : ''}
-            <div class="summary-item">
-                <span class="summary-label">Contacto:</span>
-                <span class="summary-value">${data.clientName} · ${data.clientPhone}</span>
-            </div>
-        `;
+        const items = [
+            createSummaryItem('Fecha:', data.formattedDate),
+            createSummaryItem('Horario:', `${data.eventTime} (${data.eventDuration})`),
+            createSummaryItem('Evento:', data.tipoEvento),
+            createSummaryItem('Aforo:', data.guests),
+            createSummaryItem('Recinto:', data.tipoEspacio),
+            createSummaryItem('Audio / PA:', data.sistemaAudio)
+        ];
+
+        if (data.eventCity) {
+            items.push(createSummaryItem('Ciudad / Lugar:', data.eventCity));
+        }
+        if (data.specialSong) {
+            items.push(createSummaryItem('Canción Especial:', data.specialSong));
+        }
+        items.push(createSummaryItem('Contacto:', `${data.clientName} · ${data.clientPhone}`));
+
+        summaryDetails.replaceChildren(...items);
 
         if (whatsappSummaryBtn) {
             whatsappSummaryBtn.href = generarWhatsAppUrl(data);

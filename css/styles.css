@@ -418,7 +418,7 @@ p {
 
 .btn--outline:hover {
     border-color: var(--color-accent-glow);
-    background: rgba(123, 44, 191, 0.1);
+    background: rgba(121, 192, 255, 0.12);
     color: var(--color-accent-glow);
     transform: scale(1.05);
 }
@@ -1467,7 +1467,7 @@ p {
 
 .form-input::placeholder,
 .form-textarea::placeholder {
-    color: #5A6978;
+    color: #8FA0B3;
 }
 
 .form-input--date,
@@ -1485,6 +1485,7 @@ p {
 
 .time-pill-btn {
     flex: 1;
+    min-height: 44px;
     background: rgba(6, 10, 16, 0.7);
     border: 1px solid var(--glass-border);
     color: var(--color-text-body);
@@ -2122,7 +2123,7 @@ p {
     }
 
     .chip-btn {
-        min-height: 38px;
+        min-height: 44px;
         padding: 0.35rem 0.7rem;
         font-size: 0.75rem;
     }
